@@ -788,3 +788,37 @@ func TestOpenTsdbExecutor(t *testing.T) {
 		require.Equal(t, backend.ErrorSourceDownstream, result.ErrorSource)
 	})
 }
+
+func TestQueryDataAppliesAlias(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`[{"metric": "cpu", "tags": {"code": "200"}, "dps": {"1405544146": 50.0}}]`))
+	}))
+	defer server.Close()
+
+	ds := &DataSource{info: &datasourceInfo{HTTPClient: server.Client(), URL: server.URL}}
+	result, err := ds.QueryData(context.Background(), &backend.QueryDataRequest{
+		Queries: []backend.DataQuery{{RefID: "A", JSON: []byte(`{"metric":"cpu","aggregator":"sum","alias":"code $tag_code ${tag_code} [[tag_code]] $tag_nope"}`)}},
+	})
+	require.NoError(t, err)
+	require.NoError(t, result.Responses["A"].Error)
+	assert.Equal(t, "code 200 200 200 $tag_nope", result.Responses["A"].Frames[0].Fields[1].Config.DisplayNameFromDS)
+}
+
+func TestApplyAliasTagNameCharacters(t *testing.T) {
+	labels := data.Labels{"host": "web1", "host-name": "web1.example", "dc.region": "eu", "a/b": "c", "dc": "ams", "λ": "x"}
+	cases := map[string]string{
+		"$tag_host-name":               "web1.example",
+		"${tag_dc.region} [[tag_a/b]]": "eu c",
+		"$tag_dc.region $tag_a/b":      "eu c",
+		"$tag_host.cpu":                "web1.cpu",
+		"$tag_host-$tag_dc/$tag_a/b.":  "web1-ams/c.",
+		"$tag_λ ${tag_λ}":              "x x",
+		"${tag_host.cpu} $tag_nope-x":  "${tag_host.cpu} $tag_nope-x",
+	}
+	for alias, want := range cases {
+		field := data.NewField("value", labels, []float64{1})
+		frames := data.Frames{data.NewFrame("", data.NewField("time", nil, []time.Time{{}}), field)}
+		ApplyAlias(frames, alias)
+		assert.Equal(t, want, field.Config.DisplayNameFromDS, alias)
+	}
+}
