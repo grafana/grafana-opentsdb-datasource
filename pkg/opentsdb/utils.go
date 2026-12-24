@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -220,6 +221,32 @@ func CreateDataFrame(val OpenTsdbCommon, length int, refID string) *data.Frame {
 	dataField.Labels = labels
 
 	return frame
+}
+
+var aliasTagPattern = regexp.MustCompile(`\$tag_[\w\p{L}.\-/]+|\$\{tag_[\w\p{L}.\-/]+\}|\[\[tag_[\w\p{L}.\-/]+\]\]`)
+
+func ApplyAlias(frames data.Frames, alias string) {
+	if alias == "" {
+		return
+	}
+	for _, frame := range frames {
+		field := frame.Fields[1]
+		name := aliasTagPattern.ReplaceAllStringFunc(alias, func(match string) string {
+			tag := strings.TrimPrefix(strings.Trim(match, "${}[]"), "tag_")
+			bare := strings.HasPrefix(match, "$tag_")
+			// A bare $tag_x has no closing delimiter: try the longest tag name, then shorten at each separator.
+			for end := len(tag); end > 0; end = strings.LastIndexAny(tag[:end], ".-/") {
+				if value, ok := field.Labels[tag[:end]]; ok {
+					return value + tag[end:]
+				}
+				if !bare {
+					break
+				}
+			}
+			return match
+		})
+		field.Config = &data.FieldConfig{DisplayNameFromDS: name}
+	}
 }
 
 func ParseResponse(logger log.Logger, res *http.Response, refID string, tsdbVersion float32) (*backend.QueryDataResponse, error) {
