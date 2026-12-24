@@ -1,21 +1,4 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>grafana/grafana-renovate-config//presets/data-sources/base"],
-  "packageRules": [
-    {
-      "description": "Group golang.org/x updates into a single PR, including indirect requirements (enabled=true overrides the gomod default of skipping them). Automerged once all checks pass",
-      "matchManagers": ["gomod"],
-      "matchPackageNames": ["golang.org/x/**"],
-      "enabled": true,
-      "groupName": "golang.org/x modules",
-      "groupSlug": "golang-org-x-modules",
-      "automerge": true
-    },
-    {
-      "description": "Automerge GitHub Actions digest, patch and minor updates once checks pass. Major updates keep their own PR and stay manual",
-      "matchManagers": ["github-actions"],
-      "matchUpdateTypes": ["digest", "patch", "minor"],
-      "automerge": true
-    }
-  ]
+  "extends": ["github>grafana/grafana-renovate-config//presets/data-sources/base"]
 }
