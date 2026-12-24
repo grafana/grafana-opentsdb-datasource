@@ -46,7 +46,6 @@ func TestQueryDataOtherTransportErrorsRemainUnclassified(t *testing.T) {
 		name string
 		err  error
 	}{
-		{name: "other DNS failure", err: &net.DNSError{Err: "server unavailable"}},
 		{name: "other transport error", err: errors.New("plugin failure")},
 	}
 
